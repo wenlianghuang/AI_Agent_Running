@@ -1,0 +1,77 @@
+# MCP Agent Platform
+
+Gradio UI for configuring MCP servers and running a minimal tool-calling AI agent.
+
+## Features
+
+- **MCP Settings tab**: preset servers + custom stdio/HTTP (with headers/env)
+- **Agent Chat tab**: Ollama tool-calling + `search_web` (Tavily) + MCP tools
+- **GitHub MCP**: official remote server with PAT auth and toolset selection
+- **Persistent config**: `mcp_config.json`
+
+## Quick Start
+
+```bash
+cd /Volumes/T7_SSD/AI_Agent_Running
+source .venv/bin/activate
+pip install -e .
+
+cp .env.example .env
+# Required: Ollama running with llama3.2:latest
+# Optional: TAVILY_API_KEY, GITHUB_PAT
+
+python main.py
+```
+
+Open http://localhost:7860
+
+## GitHub MCP Setup
+
+1. Create a **fine-grained PAT** at [GitHub token settings](https://github.com/settings/tokens?type=beta)
+2. Repository access: start with **Public repositories (read-only)**
+3. Add to `.env`:
+   ```env
+   GITHUB_PAT=github_pat_xxxx...
+   ```
+4. In **MCP Settings**: enable **github** preset → **Save Preset Toggles** → **Reload**
+5. Choose toolset (default: `repos_readonly`) → **Apply GitHub toolset URL**
+6. **Test server: github** — should list tools like `get_file_contents`, `list_branches`
+
+### GitHub toolset URLs (UI dropdown)
+
+| Key | URL |
+|-----|-----|
+| `repos_readonly` | `.../mcp/x/repos/readonly` |
+| `repos_issues_readonly` | `.../mcp/x/issues/readonly` |
+| `repos_prs_readonly` | `.../mcp/x/pull_requests/readonly` |
+| `default_readonly` | `.../mcp/readonly` |
+
+Docs: [github/github-mcp-server](https://github.com/github/github-mcp-server)
+
+## Default MCP Servers
+
+| Server | Type | Notes |
+|--------|------|-------|
+| `filesystem` | stdio | Official MCP filesystem (read/write, project-scoped via npx) |
+| `deepwiki` | HTTP | Public repo wiki/docs (no token) |
+| `github` | HTTP | Official GitHub API (**requires GITHUB_PAT**) |
+| `research` / `calendar` / `image` | stdio | Optional; need Deep_Agentic_AI_Tool |
+
+## Environment (`.env`)
+
+- `USE_OLLAMA=true` + `OLLAMA_MODEL=llama3.2:latest` — primary LLM
+- `TAVILY_API_KEY` — `search_web` tool
+- `GITHUB_PAT` — GitHub MCP authentication
+- `GITHUB_MCP_URL` — optional override for toolset URL
+- `USE_MLX_FALLBACK=true` — MLX when cloud quota exhausted
+
+## Verify
+
+1. **filesystem**: Test server → tools include `read_text_file`, `write_file`, `edit_file`
+2. **github** (with PAT): Test server → repo tools listed
+3. Agent Chat: `Get README from gradio-app/gradio` (uses GitHub MCP)
+4. Agent Chat: `Who is the US president?` (uses search_web)
+
+## License
+
+MIT
