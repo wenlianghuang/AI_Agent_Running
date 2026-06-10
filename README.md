@@ -17,7 +17,7 @@ source .venv/bin/activate
 pip install -e .
 
 cp .env.example .env
-# Required: Ollama running with llama3.2:latest
+# Required: Ollama running with qwen2.5-coder:7b
 # Optional: TAVILY_API_KEY, GITHUB_PAT
 
 python main.py
@@ -59,7 +59,7 @@ Docs: [github/github-mcp-server](https://github.com/github/github-mcp-server)
 
 ## Environment (`.env`)
 
-- `USE_OLLAMA=true` + `OLLAMA_MODEL=llama3.2:latest` — primary LLM
+- `USE_OLLAMA=true` + `OLLAMA_MODEL=qwen2.5-coder:7b` — primary LLM (tool calling)
 - `TAVILY_API_KEY` — `search_web` tool
 - `GITHUB_PAT` — GitHub MCP authentication
 - `GITHUB_MCP_URL` — optional override for toolset URL

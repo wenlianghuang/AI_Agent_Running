@@ -6,21 +6,22 @@ from collections.abc import Iterator
 import gradio as gr
 
 from agent_platform.agent.tool_loop import ToolCallingAgent
-from agent_platform.llm.provider import is_using_local_llm
 from agent_platform.mcp.manager import MCPManager
-from agent_platform.tools.registry import get_all_tools
+from agent_platform.tools.registry import get_all_tools, get_tools_for_agent
 
-
-def _agent_info(manager: MCPManager, agent: ToolCallingAgent) -> str:
+def _agent_info(
+    manager: MCPManager,
+    agent: ToolCallingAgent,
+    active_tool_count: int | None = None,
+) -> str:
     status = manager.get_status()
-    tools = get_all_tools(manager)
-    local_note = " | local fallback active" if is_using_local_llm() else ""
+    total_tools = len(get_all_tools(manager))
+    active = active_tool_count if active_tool_count is not None else total_tools
     return (
-        f"LLM: {agent.llm_type}{local_note} | "
-        f"Tools: {len(tools)} | "
+        f"LLM: {agent.llm_type} | "
+        f"Tools: {active}/{total_tools} | "
         f"MCP servers: {', '.join(status.servers) or 'none'}"
     )
-
 
 def create_agent_chat_tab(manager: MCPManager, agent: ToolCallingAgent) -> None:
     info = gr.Textbox(
@@ -49,7 +50,8 @@ def create_agent_chat_tab(manager: MCPManager, agent: ToolCallingAgent) -> None:
             yield history, _agent_info(manager, agent)
             return
 
-        tools = get_all_tools(manager)
+        tools = get_tools_for_agent(user_message, manager)
+        tool_count = len(tools)
         partial = ""
         for chunk in agent.stream(user_message, history, tools):
             partial = chunk
@@ -57,17 +59,18 @@ def create_agent_chat_tab(manager: MCPManager, agent: ToolCallingAgent) -> None:
                 {"role": "user", "content": user_message},
                 {"role": "assistant", "content": chunk},
             ]
-            yield new_history, _agent_info(manager, agent)
+            yield new_history, _agent_info(manager, agent, tool_count)
 
         if not partial:
             partial = "(No response)"
         yield history + [
             {"role": "user", "content": user_message},
             {"role": "assistant", "content": partial},
-        ], _agent_info(manager, agent)
+        ], _agent_info(manager, agent, tool_count)
 
     def clear_chat():
-        return [], _agent_info(manager, agent)
+        chatbot.value = []
+        info.value = _agent_info(manager, agent)
 
     refresh_info_btn.click(refresh_status, outputs=[info])
     submit_btn.click(respond, inputs=[msg, chatbot], outputs=[chatbot, info]).then(

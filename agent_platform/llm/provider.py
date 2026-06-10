@@ -11,6 +11,7 @@ from agent_platform.config import (
     GROQ_TEMPERATURE,
     MLX_MAX_TOKENS,
     MLX_TEMPERATURE,
+    OLLAMA_AGENT_TEMPERATURE,
     OLLAMA_BASE_URL,
     OLLAMA_MAX_TOKENS,
     OLLAMA_MODEL,
@@ -88,16 +89,17 @@ def _create_mlx_llm() -> Any:
     )
 
 
-def _create_ollama_llm():
+def _create_ollama_llm(*, for_agent: bool = False):
     global _current_llm_type
     from langchain_ollama import ChatOllama
 
     _current_llm_type = "ollama"
+    temperature = OLLAMA_AGENT_TEMPERATURE if for_agent else OLLAMA_TEMPERATURE
     return ChatOllama(
         base_url=OLLAMA_BASE_URL,
         model=OLLAMA_MODEL,
         num_predict=OLLAMA_MAX_TOKENS,
-        temperature=OLLAMA_TEMPERATURE,
+        temperature=temperature,
     )
 
 
@@ -114,23 +116,24 @@ def _create_groq_llm():
     )
 
 
-def _try_ollama() -> Any | None:
+def _try_ollama(*, for_agent: bool = False) -> Any | None:
     if not USE_OLLAMA:
         return None
     try:
         print(f"Using Ollama ({OLLAMA_MODEL})")
-        return _create_ollama_llm()
+        return _create_ollama_llm(for_agent=for_agent)
     except Exception as exc:
         print(f"Ollama init failed: {exc}")
         return None
 
 
-def get_llm() -> Any:
+def get_llm(*, allow_mlx: bool = True) -> Any:
     """
     Return a LangChain chat model.
 
     Default priority (agent platform): Ollama -> Groq -> OpenAI -> MLX
-    Ollama Llama 3.2 is preferred for reliable tool calling.
+    Ollama Qwen2.5-Coder is preferred for reliable tool calling.
+  Set allow_mlx=False for the tool-calling agent (MLX has no tool support).
     """
     global _current_llm_type, _groq_tool_call_failed
 
@@ -173,7 +176,7 @@ def get_llm() -> Any:
         except Exception as exc:
             print(f"OpenAI init failed: {exc}")
 
-    if USE_MLX_FALLBACK:
+    if allow_mlx and USE_MLX_FALLBACK:
         if _cloud_quota_exceeded or _groq_tool_call_failed:
             print("Switching to local MLX")
         else:
@@ -181,12 +184,61 @@ def get_llm() -> Any:
         return _create_mlx_llm()
 
     raise RuntimeError(
-        "No LLM available. Start Ollama (llama3.2), configure a cloud API key, "
+        "No LLM available. Start Ollama (qwen2.5-coder:7b), configure a cloud API key, "
         "or keep USE_MLX_FALLBACK=true."
     )
 
 
-def handle_llm_error(error: Exception) -> Any | None:
+def get_agent_llm() -> Any:
+    """LLM for the tool-calling agent; never MLX (no bind_tools support)."""
+    global _current_llm_type, _groq_tool_call_failed
+
+    if USE_OLLAMA_FIRST and USE_OLLAMA and not _groq_tool_call_failed:
+        llm = _try_ollama(for_agent=True)
+        if llm is not None:
+            return llm
+
+    if USE_GROQ_FIRST and GROQ_API_KEY and not _cloud_quota_exceeded and not _groq_tool_call_failed:
+        try:
+            print("Using Groq API")
+            return _create_groq_llm()
+        except Exception as exc:
+            print(f"Groq init failed: {exc}")
+
+    if not USE_OLLAMA_FIRST and USE_OLLAMA:
+        llm = _try_ollama(for_agent=True)
+        if llm is not None:
+            return llm
+
+    if GROQ_API_KEY and not _cloud_quota_exceeded and not _groq_tool_call_failed:
+        try:
+            print("Using Groq API (fallback)")
+            return _create_groq_llm()
+        except Exception as exc:
+            print(f"Groq init failed: {exc}")
+
+    if OPENAI_API_KEY and not _cloud_quota_exceeded:
+        try:
+            from langchain_openai import ChatOpenAI
+
+            _current_llm_type = "openai"
+            print(f"Using OpenAI ({OPENAI_MODEL})")
+            return ChatOpenAI(
+                api_key=OPENAI_API_KEY,
+                model=OPENAI_MODEL,
+                max_tokens=OPENAI_MAX_TOKENS,
+                temperature=OPENAI_TEMPERATURE,
+            )
+        except Exception as exc:
+            print(f"OpenAI init failed: {exc}")
+
+    raise RuntimeError(
+        "No agent LLM available. Start Ollama (qwen2.5-coder:7b) or configure Groq/OpenAI. "
+        "MLX is not used for the agent because it cannot call tools."
+    )
+
+
+def handle_llm_error(error: Exception, *, allow_mlx: bool = True) -> Any | None:
     """
     Recover from quota limits or broken cloud tool-calling by switching to Ollama/MLX.
     """
@@ -211,12 +263,12 @@ def handle_llm_error(error: Exception) -> Any | None:
         warnings.warn(msg, UserWarning)
 
     if USE_OLLAMA and _current_llm_type != "ollama":
-        llm = _try_ollama()
+        llm = _try_ollama(for_agent=not allow_mlx)
         if llm is not None:
             print(f"Switched to Ollama ({OLLAMA_MODEL}) after LLM error")
             return llm
 
-    if USE_MLX_FALLBACK and _current_llm_type != "mlx":
+    if allow_mlx and USE_MLX_FALLBACK and _current_llm_type != "mlx":
         print("Switching to MLX local model")
         return _create_mlx_llm()
 

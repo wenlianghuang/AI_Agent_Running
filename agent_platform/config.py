@@ -27,9 +27,10 @@ GROQ_TEMPERATURE = float(os.getenv("GROQ_TEMPERATURE", "0.7"))
 USE_GROQ_FIRST = os.getenv("USE_GROQ_FIRST", "false").lower() == "true"
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:latest")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:7b")
 OLLAMA_MAX_TOKENS = int(os.getenv("OLLAMA_MAX_TOKENS", "2048"))
 OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.7"))
+OLLAMA_AGENT_TEMPERATURE = float(os.getenv("OLLAMA_AGENT_TEMPERATURE", "0"))
 USE_OLLAMA = os.getenv("USE_OLLAMA", "true").lower() == "true"
 USE_OLLAMA_FIRST = os.getenv("USE_OLLAMA_FIRST", "true").lower() == "true"
 
