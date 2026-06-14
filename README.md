@@ -67,10 +67,12 @@ Docs: [github/github-mcp-server](https://github.com/github/github-mcp-server)
 
 ## Verify
 
-1. **filesystem**: Test server → tools include `read_text_file`, `write_file`, `edit_file`
-2. **github** (with PAT): Test server → repo tools listed
-3. Agent Chat: `Get README from gradio-app/gradio` (uses GitHub MCP)
-4. Agent Chat: `Who is the US president?` (uses search_web)
+1. **filesystem**: Test server → tools include `read_text_file`, `write_file`
+2. **Built-in file tools**: `patch_file`, `append_lines` (platform-applied, auto-verified)
+3. **github** (with PAT): Test server → repo tools listed
+4. Agent Chat: append a comment with `append_lines` on a project file
+5. Agent Chat: `Get README from gradio-app/gradio` (uses GitHub MCP)
+6. Agent Chat: `Who is the US president?` (uses search_web)
 
 ## License
 

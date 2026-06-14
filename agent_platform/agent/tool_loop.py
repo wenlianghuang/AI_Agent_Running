@@ -11,16 +11,23 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from agent_platform.config import MAX_ITERATIONS, PROJECT_ROOT, OLLAMA_MODEL
 from agent_platform.llm.provider import get_agent_llm, get_llm_type, handle_llm_error
+from agent_platform.tools.file_edit import (
+    platform_edit_file_fallback,
+    read_project_text,
+    verification_checks_for_tool,
+    verify_file_content,
+)
 from agent_platform.tools.registry import is_local_file_intent
 
 SYSTEM_PROMPT = """You are a helpful AI assistant with access to tools.
 
 Guidelines:
 - For current events, news, or general facts you are unsure about, use search_web.
-- For project files on disk, use filesystem MCP tools (read_text_file, write_file,
-  edit_file, list_directory, search_files, create_directory).
-- When modifying existing files, prefer edit_file; use write_file only for new files
-  or full rewrites.
+- For project files on disk, use read_text_file to read, then:
+  * append_lines to add lines at end of a file (comments, trailing code)
+  * patch_file to replace exact text (platform-applied, preferred for edits)
+  * write_file only for new files or full rewrites
+- Do NOT use MCP edit_file; use patch_file or append_lines instead.
 - For GitHub repositories (files, branches, issues, PRs, commits), use GitHub MCP tools
   (e.g. get_file_contents, list_branches, issue_read, pull_request_read, search_repositories).
   Always provide owner and repo when calling GitHub tools.
@@ -31,17 +38,16 @@ Guidelines:
 
 FILE_EDIT_PROMPT = """CRITICAL — local file edit task:
 - Project root: {project_root}
-- Step 1: call read_text_file with the full absolute path.
-- Step 2: check whether the requested feature or code already exists.
-  If it already exists, tell the user and STOP — do not call edit_file or write_file.
-- Step 3: only if a change is needed, call edit_file or write_file.
-- For edit_file, oldText MUST be copied character-for-character from the read output
-  (same indentation, quotes, and newlines). Never guess, paraphrase, or add comment prefixes.
-- Do NOT set dryRun unless the user explicitly asked to preview changes.
-- If edit_file fails, copy a smaller unique oldText snippet from the read output and retry once.
-  If it fails again, use write_file with the complete updated file content.
-- Never paste code blocks in chat as a substitute for calling write/edit tools.
-- Example path: {project_root}/agent_platform/ui/agent_chat.py"""
+- Step 1: read_text_file with the full absolute path.
+- Step 2: if the requested change already exists, tell the user and STOP.
+- Step 3: apply the change with the right tool:
+  * append_lines — add comment(s) or line(s) at end of file
+  * patch_file — replace a specific old_text snippet copied from the read output
+  * write_file — new files only
+- For patch_file, copy old_text exactly from the read output (indentation matters).
+- Tools auto-verify disk writes. Only say "done" after a tool returns "verified".
+- Never paste code in chat instead of calling tools.
+- Example path: {project_root}/agent_platform/agent/tool_loop.py"""
 
 _MALFORMED_TOOL_RE = re.compile(
     r"<function\s*=\s*(\w+)\s*(\{.*?\})\s*(?:/>|></function>|>)",
@@ -192,22 +198,22 @@ def _format_tool_message(
             return f"{notice}\n\n{body}"
         return body
 
-    if tool_name == "edit_file":
-        if is_error:
-            ctx["edit_failures"] = int(ctx.get("edit_failures", 0)) + 1
-            path = str(args.get("path", ""))
-            hint = (
-                f"{text}\n\n"
-                "HINT: oldText must match the file content exactly "
-                "(copy from BEGIN/END FILE CONTENT above)."
-            )
-            if ctx["edit_failures"] >= 2 and path in ctx.get("last_reads", {}):
-                hint += (
-                    "\n\nFALLBACK: stop using edit_file. Call write_file with the same path "
-                    "and content=the full updated file based on the cached read content."
-                )
-            return hint
-        ctx["edit_failures"] = 0
+    if tool_name in {"patch_file", "append_lines"} and not is_error:
+        path = str(args.get("path", ""))
+        if path and "verified" in text:
+            try:
+                content, _ = read_project_text(path)
+                ctx["last_reads"][path] = content
+            except (OSError, ValueError):
+                pass
+
+    if tool_name == "edit_file" and is_error:
+        ctx["edit_failures"] = int(ctx.get("edit_failures", 0)) + 1
+        hint = (
+            f"{text}\n\n"
+            "HINT: use patch_file or append_lines instead of edit_file."
+        )
+        return hint
 
     return text
 
@@ -222,6 +228,51 @@ def _format_tool_args(args: dict) -> str:
             text = text[:77] + "..."
         parts.append(f"{key}={text!r}")
     return ", ".join(parts)
+
+
+_WRITE_TOOL_NAMES = frozenset(
+    {"patch_file", "append_lines", "write_file", "edit_file"}
+)
+
+
+def _is_edit_file_failure(result: Any) -> bool:
+    text = str(result)
+    return "Could not find exact match" in text or text.startswith("Error running edit_file")
+
+
+def _post_process_tool_result(
+    tool_name: str,
+    args: dict,
+    result: Any,
+    *,
+    tool_ctx: dict[str, Any],
+) -> str:
+    text = _extract_text_from_tool_result(result).strip()
+
+    if tool_name == "edit_file" and _is_edit_file_failure(text):
+        path = str(args.get("path", ""))
+        edits = args.get("edits") or []
+        if path and edits:
+            text = platform_edit_file_fallback(path, edits)
+
+    path = str(args.get("path", ""))
+    if tool_name in _WRITE_TOOL_NAMES and path and not text.startswith("Error"):
+        if "verified" in text or "OK: wrote" in text or "Platform fallback succeeded" in text:
+            try:
+                content, _ = read_project_text(path)
+                tool_ctx["last_reads"][path] = content
+            except (OSError, ValueError):
+                pass
+        elif tool_name == "write_file" and args.get("content") is not None:
+            checks = verification_checks_for_tool(tool_name, args)
+            if checks["must_contain"]:
+                ok, verify_msg = verify_file_content(
+                    path,
+                    must_contain=checks["must_contain"],
+                )
+                text = f"{text}\n{verify_msg}" if ok else f"{text}\n{verify_msg}"
+
+    return text
 
 
 def _preview_tool_result(result: Any, max_len: int = 300) -> str:
@@ -465,6 +516,9 @@ class ToolCallingAgent:
                     except Exception as exc:
                         result = f"Error running {name}: {exc}"
 
+                result = _post_process_tool_result(
+                    name, args, result, tool_ctx=tool_ctx
+                )
                 llm_result = _format_tool_message(
                     name, args, result, ctx=tool_ctx, user_message=message
                 )

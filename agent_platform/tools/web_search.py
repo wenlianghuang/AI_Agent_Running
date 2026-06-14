@@ -43,7 +43,9 @@ def search_web(query: str) -> str:
 
 def get_builtin_tools() -> list:
     """Return enabled built-in LangChain tools."""
-    tools = []
+    from agent_platform.tools.file_edit import get_file_edit_tools
+
+    tools = list(get_file_edit_tools())
     if TAVILY_API_KEY:
         tools.append(search_web)
     return tools
