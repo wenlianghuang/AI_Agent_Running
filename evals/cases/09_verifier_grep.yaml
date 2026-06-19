@@ -1,0 +1,7 @@
+id: verifier_grep_pattern
+type: verifier
+expect_pass: true
+verify:
+  - type: grep_pattern
+    path: agent_platform/agent/tool_loop.py
+    pattern: class ToolCallingAgent

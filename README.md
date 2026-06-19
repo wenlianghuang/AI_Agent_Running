@@ -1,13 +1,16 @@
 # MCP Agent Platform
 
-Gradio UI for configuring MCP servers and running a minimal tool-calling AI agent.
+Gradio UI for configuring MCP servers and running a harness-integrated tool-calling AI agent.
 
 ## Features
 
+- **Harness runtime**: session persistence, ask/agent policy modes, trace logging, verification
 - **MCP Settings tab**: preset servers + custom stdio/HTTP (with headers/env)
 - **Agent Chat tab**: Ollama tool-calling + `search_web` (Tavily) + MCP tools
+- **Session management**: resume conversations across restarts (`sessions/<id>/`)
 - **GitHub MCP**: official remote server with PAT auth and toolset selection
 - **Persistent config**: `mcp_config.json`
+- **Eval suite**: `python -m agent_platform.evals.run --all`
 
 ## Quick Start
 
@@ -64,6 +67,15 @@ Docs: [github/github-mcp-server](https://github.com/github/github-mcp-server)
 - `GITHUB_PAT` — GitHub MCP authentication
 - `GITHUB_MCP_URL` — optional override for toolset URL
 - `USE_MLX_FALLBACK=true` — MLX when cloud quota exhausted
+- `USE_HARNESS=true` — enable harness runtime (session, policy, trace, verify)
+- `CONTEXT_WINDOW_TURNS=6` — conversation window for context compaction
+
+## Harness
+
+- **Sessions**: Agent Chat → New Session / Resume from dropdown; data in `sessions/<id>/`
+- **Modes**: `ask` (read-only) vs `agent` (read/write)
+- **Trace**: Progress & Trace accordion shows `progress.md` and `trace.jsonl`
+- **Evals**: `python -m agent_platform.evals.run --all`
 
 ## Verify
 

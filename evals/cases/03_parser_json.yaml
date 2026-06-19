@@ -1,0 +1,4 @@
+id: parser_json_tool_call
+type: parser
+content: '{"name": "search_web", "arguments": {"query": "weather"}}'
+expected_tool: search_web

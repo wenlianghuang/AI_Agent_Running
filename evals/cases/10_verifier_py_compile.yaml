@@ -1,0 +1,6 @@
+id: verifier_py_compile
+type: verifier
+expect_pass: true
+verify:
+  - type: command_exit_zero
+    command: python -m py_compile agent_platform/harness/runtime.py

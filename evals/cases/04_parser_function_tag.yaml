@@ -1,0 +1,4 @@
+id: parser_function_tag
+type: parser
+content: '<function=read_text_file{"path": "/tmp/test.py"}>'
+expected_tool: read_text_file

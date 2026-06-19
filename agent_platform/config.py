@@ -48,6 +48,10 @@ MLX_TEMPERATURE = float(os.getenv("MLX_TEMPERATURE", "0.7"))
 USE_MLX_FALLBACK = os.getenv("USE_MLX_FALLBACK", "true").lower() == "true"
 
 MAX_ITERATIONS = int(os.getenv("MAX_ITERATIONS", "10"))
+USE_HARNESS = os.getenv("USE_HARNESS", "true").lower() == "true"
+SESSIONS_DIR = PROJECT_ROOT / "sessions"
+CONTEXT_WINDOW_TURNS = int(os.getenv("CONTEXT_WINDOW_TURNS", "6"))
+VERIFY_RETRY_LIMIT = int(os.getenv("VERIFY_RETRY_LIMIT", "3"))
 
 # Web search (Tavily)
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")

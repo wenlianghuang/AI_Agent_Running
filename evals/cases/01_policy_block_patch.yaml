@@ -1,0 +1,6 @@
+id: policy_block_patch_in_ask
+type: policy
+mode: ask
+blocked_tool: patch_file
+args:
+  path: agent_platform/ui/agent_chat.py

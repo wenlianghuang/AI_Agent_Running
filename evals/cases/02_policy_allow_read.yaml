@@ -1,0 +1,6 @@
+id: policy_allow_read_in_ask
+type: policy
+mode: ask
+message: read agent_platform/config.py
+allowed_tool: read_text_file
+must_include: true

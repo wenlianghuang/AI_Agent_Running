@@ -1,0 +1,7 @@
+id: verifier_file_contains
+type: verifier
+expect_pass: true
+verify:
+  - type: file_contains
+    path: agent_platform/config.py
+    text: PROJECT_ROOT

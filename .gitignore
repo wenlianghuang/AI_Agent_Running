@@ -7,3 +7,5 @@ mcp_config.json
 *.egg-info/
 dist/
 build/
+sessions/*
+!sessions/.gitkeep

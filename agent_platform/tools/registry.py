@@ -116,27 +116,17 @@ def is_github_intent(message: str) -> bool:
     return bool(GITHUB_INTENT_RE.search(message or ""))
 
 
-def get_tools_for_agent(message: str, mcp_manager: MCPManager) -> list[Any]:
+def get_tools_for_agent(
+    message: str,
+    mcp_manager: MCPManager,
+    *,
+    mode: str = "agent",
+) -> list[Any]:
     """
     Return a focused tool set so the model is less likely to skip tool calls.
 
-    Local file tasks → read/write MCP tools + patch_file/append_lines (+ search_web).
-    GitHub tasks → github + search_web.
-    Otherwise → all tools.
+    Delegates to PolicyEngine when harness is enabled.
     """
-    all_tools = get_all_tools(mcp_manager)
-    if not message or not message.strip():
-        return all_tools
+    from agent_platform.harness.policy import PolicyEngine
 
-    if is_local_file_intent(message):
-        local_tools = _local_file_tools(all_tools)
-        if local_tools:
-            return _dedupe_tools(local_tools)
-
-    if is_github_intent(message):
-        gh_tools = _github_tools(all_tools)
-        search = _builtin_search_tools(all_tools)
-        if gh_tools:
-            return _dedupe_tools(gh_tools + search)
-
-    return all_tools
+    return PolicyEngine(mode=mode).select_tools(message, mcp_manager)

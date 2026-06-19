@@ -1,0 +1,7 @@
+id: verifier_file_not_contains_fail
+type: verifier
+expect_pass: false
+verify:
+  - type: file_contains
+    path: agent_platform/config.py
+    text: THIS_STRING_SHOULD_NOT_EXIST_XYZ
