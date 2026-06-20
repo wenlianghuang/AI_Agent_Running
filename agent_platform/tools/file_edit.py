@@ -89,10 +89,10 @@ def verify_file_content(
 def verification_checks_for_tool(tool_name: str, args: dict[str, Any]) -> dict[str, list[str]]:
     checks: dict[str, list[str]] = {"must_contain": [], "must_not_contain": []}
 
-    if tool_name == "append_lines":
+    if tool_name in {"append_lines", "prepend_lines"}:
         lines = str(args.get("lines", ""))
         if lines.strip():
-            checks["must_contain"].append(lines if lines.endswith("\n") else lines)
+            checks["must_contain"].append(lines.rstrip("\n"))
     elif tool_name == "patch_file":
         new_text = str(args.get("new_text", ""))
         old_text = str(args.get("old_text", ""))
@@ -147,6 +147,28 @@ def patch_file(
 
 
 @tool
+def prepend_lines(path: str, lines: str) -> str:
+    """Prepend lines to the beginning of a project file. Use for header comments at file start."""
+    try:
+        content, file_path = read_project_text(path)
+        needle = lines.rstrip("\n")
+        if content.startswith(needle):
+            rel = relative_project_path(file_path)
+            return f"ALREADY EXISTS: {needle!r} is already at the start of {rel}"
+        addition = lines if lines.endswith("\n") else f"{lines}\n"
+        updated = addition + content
+        write_msg = write_project_text(str(file_path), updated)
+        ok, verify_msg = verify_file_content(str(file_path), must_contain=[needle])
+        if not ok:
+            return f"{write_msg}\n{verify_msg}"
+        if not updated.startswith(needle):
+            return f"{write_msg}\nverify failed: content does not start with prepended lines"
+        return f"{write_msg}\n{verify_msg}"
+    except (OSError, ValueError) as exc:
+        return f"Error: {exc}"
+
+
+@tool
 def append_lines(path: str, lines: str) -> str:
     """Append lines to the end of a project file. Use for comments or trailing code."""
     try:
@@ -186,4 +208,4 @@ def platform_edit_file_fallback(path: str, edits: list[dict[str, Any]]) -> str:
 
 
 def get_file_edit_tools() -> list:
-    return [patch_file, append_lines]
+    return [patch_file, prepend_lines, append_lines]

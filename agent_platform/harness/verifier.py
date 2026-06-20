@@ -110,8 +110,11 @@ class VerifierRegistry:
             return VerifyResult(passed=False, message=str(exc), spec_type="grep_pattern")
 
     def infer_verify_specs_from_message(self, message: str) -> list[dict[str, Any]]:
-        """Heuristic: extract file_contains checks from user message."""
+        """Heuristic: extract verification checks from user message."""
         specs: list[dict[str, Any]] = []
+        path_match = re.search(r"(agent_platform/[\w./-]+\.py)", message or "")
+        target_path = path_match.group(1) if path_match else "agent_platform/agent/tool_loop.py"
+
         if "clear_btn" in message.lower() or "Clear" in message:
             specs.append(
                 {
@@ -120,12 +123,12 @@ class VerifierRegistry:
                     "text": 'clear_btn = gr.Button("Clear")',
                 }
             )
-        if "# start" in message or "start" in message.lower():
+        if "# start" in message or ("開頭" in message and "start" in message.lower()):
             specs.append(
                 {
-                    "type": "file_contains",
-                    "path": "agent_platform/agent/tool_loop.py",
-                    "text": "# start",
+                    "type": "grep_pattern",
+                    "path": target_path,
+                    "pattern": r"^# start",
                 }
             )
         return specs

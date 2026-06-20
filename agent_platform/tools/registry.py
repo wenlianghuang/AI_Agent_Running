@@ -25,6 +25,7 @@ LOCAL_FILE_MCP_TOOL_NAMES = frozenset(
 LOCAL_FILE_BUILTIN_TOOL_NAMES = frozenset(
     {
         "patch_file",
+        "prepend_lines",
         "append_lines",
         "search_web",
     }
@@ -46,7 +47,8 @@ GITHUB_TOOL_PREFIXES = (
 LOCAL_FILE_INTENT_RE = re.compile(
     r"\.(py|js|ts|tsx|jsx|json|md|yaml|yml|toml|txt|html|css|sh)\b"
     r"|agent_platform/|scripts/"
-    r"|patch_file|append_lines|write_file|read_text_file"
+    r"|patch_file|prepend_lines|append_lines|write_file|read_text_file"
+    r"|開頭|开头|開頭加|开头加"
     r"|修改|改檔|寫入|存檔|新增|加一個|加個|創建|建立|保存|本機|本地|專案|檔案|文件|註解",
     re.IGNORECASE,
 )

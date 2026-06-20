@@ -1,0 +1,6 @@
+{
+  "id": "parser_recovery_embedded_json",
+  "type": "parser_recovery",
+  "content": "Some status output here...\n\n{\"name\": \"prepend_lines\", \"arguments\": {\"path\": \"agent_platform/agent/tool_loop.py\", \"lines\": \"# start\"}}",
+  "expected_tool": "prepend_lines"
+}

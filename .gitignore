@@ -9,3 +9,4 @@ dist/
 build/
 sessions/*
 !sessions/.gitkeep
+!sessions/_eval_tmp/

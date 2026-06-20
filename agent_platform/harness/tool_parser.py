@@ -114,3 +114,39 @@ def parse_malformed_tool_calls(content: str) -> list[dict]:
             continue
         calls.append(normalize_tool_call(name, args))
     return calls
+
+
+def recover_tool_calls_from_text(text: str) -> list[dict]:
+    """Try harder to find tool calls embedded in assistant prose or status output."""
+    if not text or not str(text).strip():
+        return []
+
+    content = str(text).strip()
+    candidates = [content, content.split("\n\n")[-1].strip()]
+    for line in reversed(content.splitlines()):
+        line = line.strip()
+        if line.startswith("{") and '"name"' in line:
+            candidates.append(line)
+
+    seen: set[str] = set()
+    for candidate in candidates:
+        if not candidate:
+            continue
+        for parser in (parse_malformed_tool_calls,):
+            calls = parser(candidate)
+            for call in calls:
+                key = json.dumps(call, sort_keys=True, default=str)
+                if key not in seen:
+                    seen.add(key)
+                    return [call]
+
+    for blob in reversed(find_json_objects(content)):
+        try:
+            obj = json.loads(blob)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            call = tool_call_from_json_obj(obj)
+            if call:
+                return [call]
+    return []

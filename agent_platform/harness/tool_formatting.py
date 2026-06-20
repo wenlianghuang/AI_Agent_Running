@@ -22,7 +22,9 @@ _CLEAR_BTN_IN_FILE_RE = re.compile(
     re.IGNORECASE,
 )
 
-_WRITE_TOOL_NAMES = frozenset({"patch_file", "append_lines", "write_file", "edit_file"})
+_WRITE_TOOL_NAMES = frozenset(
+    {"patch_file", "prepend_lines", "append_lines", "write_file", "edit_file"}
+)
 
 
 def as_bool(value: Any) -> bool | None:
@@ -125,7 +127,7 @@ def format_tool_message(
             return f"{notice}\n\n{body}"
         return body
 
-    if tool_name in {"patch_file", "append_lines"} and not is_error:
+    if tool_name in {"patch_file", "append_lines", "prepend_lines"} and not is_error:
         path = str(args.get("path", ""))
         if path and "verified" in text:
             try:

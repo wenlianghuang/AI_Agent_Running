@@ -9,7 +9,7 @@ from agent_platform.evals.loader import load_cases
 from agent_platform.harness.context import ContextManager
 from agent_platform.harness.policy import PolicyEngine
 from agent_platform.harness.session import SessionStore
-from agent_platform.harness.tool_parser import parse_malformed_tool_calls
+from agent_platform.harness.tool_parser import parse_malformed_tool_calls, recover_tool_calls_from_text
 from agent_platform.harness.verifier import VerifierRegistry
 from agent_platform.mcp.manager import MCPManager
 
@@ -28,6 +28,10 @@ def run_case(case: dict[str, Any], manager: MCPManager | None = None) -> tuple[b
         return _run_session_case(case)
     if case_type == "context":
         return _run_context_case(case)
+    if case_type == "prepend":
+        return _run_prepend_case(case)
+    if case_type == "parser_recovery":
+        return _run_parser_recovery_case(case)
     return False, f"{case_id}: unknown case type {case_type}"
 
 
@@ -103,6 +107,42 @@ def _run_context_case(case: dict[str, Any]) -> tuple[bool, str]:
     if len(compact) > 6:
         return False, f"{case['id']}: history not compacted ({len(compact)})"
     return True, f"{case['id']}: context compacted to {len(compact)}"
+
+
+def _run_prepend_case(case: dict[str, Any]) -> tuple[bool, str]:
+    from pathlib import Path
+
+    from agent_platform.config import PROJECT_ROOT
+    from agent_platform.tools.file_edit import prepend_lines, read_project_text
+
+    test_dir = PROJECT_ROOT / "sessions" / "_eval_tmp"
+    test_dir.mkdir(parents=True, exist_ok=True)
+    target = test_dir / "prepend_sample.py"
+    rel = str(target.relative_to(PROJECT_ROOT))
+    try:
+        target.write_text('print("hello")\n', encoding="utf-8")
+        lines = str(case.get("lines", "# test"))
+        result = prepend_lines.invoke({"path": rel, "lines": lines})
+        if "verified" not in str(result):
+            return False, f"{case['id']}: prepend failed: {result}"
+        content, _ = read_project_text(rel)
+        if case.get("expect_prefix") and not content.startswith(lines.rstrip("\n")):
+            return False, f"{case['id']}: content does not start with prepended lines"
+    finally:
+        if target.exists():
+            target.unlink()
+    return True, f"{case['id']}: prepend_lines ok"
+
+
+def _run_parser_recovery_case(case: dict[str, Any]) -> tuple[bool, str]:
+    content = case.get("content", "")
+    expected = case.get("expected_tool")
+    calls = recover_tool_calls_from_text(content)
+    if not calls:
+        return False, f"{case['id']}: no tool calls recovered"
+    if expected and calls[0].get("name") != expected:
+        return False, f"{case['id']}: got {calls[0].get('name')}, want {expected}"
+    return True, f"{case['id']}: recovered {calls[0].get('name')}"
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage
 from agent_platform.harness.context import ContextManager
 from agent_platform.harness.hooks import run_hooks
 from agent_platform.harness.policy import PolicyDecision
-from agent_platform.harness.tool_parser import parse_malformed_tool_calls
+from agent_platform.harness.tool_parser import parse_malformed_tool_calls, recover_tool_calls_from_text
 from agent_platform.harness.types import HarnessRunContext
 from agent_platform.llm.provider import handle_llm_error
 
@@ -53,10 +53,19 @@ def extract_tool_calls(response: AIMessage, harness_ctx: HarnessRunContext | Non
         return tool_calls
     content = response.content or ""
     if isinstance(content, list):
-        content = " ".join(str(part) for part in content)
-    parsed = parse_malformed_tool_calls(str(content))
+        parts = []
+        for part in content:
+            if isinstance(part, dict):
+                parts.append(str(part.get("text", part)))
+            else:
+                parts.append(str(part))
+        content = " ".join(parts)
+    text = str(content)
+    parsed = recover_tool_calls_from_text(text)
+    if not parsed:
+        parsed = parse_malformed_tool_calls(text)
     if parsed and harness_ctx:
-        harness_ctx.trace.log_malformed_tool_call(str(content))
+        harness_ctx.trace.log_malformed_tool_call(text[:500])
     return parsed
 
 

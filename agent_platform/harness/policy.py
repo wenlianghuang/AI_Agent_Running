@@ -23,6 +23,7 @@ from agent_platform.tools.registry import (
 WRITE_TOOLS = frozenset(
     {
         "patch_file",
+        "prepend_lines",
         "append_lines",
         "write_file",
         "edit_file",

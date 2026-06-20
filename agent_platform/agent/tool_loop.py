@@ -1,3 +1,4 @@
+# start
 """Minimal LangChain tool-calling agent loop (harness-integrated)."""
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from agent_platform.harness.loop_helpers import (
     invoke_llm,
     invoke_tool_sync,
 )
+from agent_platform.harness.tool_parser import recover_tool_calls_from_text
 from agent_platform.harness.tool_formatting import (
     blocked_edit_reason,
     format_tool_args,
@@ -80,12 +82,18 @@ class ToolCallingAgent:
                 if isinstance(final, list):
                     final = " ".join(str(part) for part in final)
                 final = str(final).strip()
-                yield (
-                    "\n".join(status_lines) + ("\n\n" + final if final else "")
-                    if status_lines
-                    else (final or "(No response)")
-                )
-                return
+                recovered = recover_tool_calls_from_text(final)
+                if recovered:
+                    tool_calls = recovered
+                    if harness_ctx:
+                        harness_ctx.trace.log_malformed_tool_call(final[:500])
+                else:
+                    yield (
+                        "\n".join(status_lines) + ("\n\n" + final if final else "")
+                        if status_lines
+                        else (final or "(No response)")
+                    )
+                    return
 
             messages.append(response)
             for call in tool_calls:
@@ -140,4 +148,3 @@ class ToolCallingAgent:
                 ProgressManager(), harness_ctx.artifacts_dir.parent
             )
         yield ("\n".join(status_lines) if status_lines else "(Max iterations reached)") + suffix
-# harness test

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from agent_platform.agent.tool_loop import ToolCallingAgent
-from agent_platform.config import USE_HARNESS
+from agent_platform.config import USE_HARNESS, VERIFY_RETRY_LIMIT
 from agent_platform.harness.context import ContextManager
 from agent_platform.harness.evaluator import TaskEvaluator
 from agent_platform.harness.hooks import run_hooks
@@ -110,25 +110,59 @@ class HarnessRuntime:
         tools = policy.select_tools(message, self.mcp_manager)
         trace.log("session_turn", {"message_preview": message[:100], "mode": effective_mode, "tools": len(tools)})
 
+        agent_message = message
+        history_for_agent = list(history)
         partial = ""
-        for chunk in self.agent.stream(message, history, tools, harness_ctx=harness_ctx):
-            partial = chunk
-            yield chunk
 
-        if partial:
-            self.session_store.append_message(session_id, "user", message)
-            self.session_store.append_message(session_id, "assistant", partial)
+        for verify_attempt in range(VERIFY_RETRY_LIMIT + 1):
+            partial = ""
+            for chunk in self.agent.stream(
+                agent_message, history_for_agent, tools, harness_ctx=harness_ctx
+            ):
+                partial = chunk
+                yield chunk
 
-        self._run_post_turn_verification(session_id, session_dir, message, partial, trace)
+            if partial:
+                if verify_attempt == 0:
+                    self.session_store.append_message(session_id, "user", message)
+                else:
+                    self.session_store.append_message(
+                        session_id,
+                        "user",
+                        f"[verify retry {verify_attempt}] {agent_message[:500]}",
+                    )
+                self.session_store.append_message(session_id, "assistant", partial)
+                loaded = self.session_store.load(session_id)
+                if loaded:
+                    history_for_agent = loaded.messages
+
+            passed, eval_result = self._run_post_turn_verification(
+                session_dir, message, partial, trace
+            )
+            if passed or verify_attempt >= VERIFY_RETRY_LIMIT:
+                break
+
+            trace.log(
+                "verify_retry",
+                {"attempt": verify_attempt + 1, "reason": eval_result.message[:300]},
+            )
+            agent_message = eval_result.retry_prompt
+            for hint in run_hooks("on_verify_fail", {}, eval_result.message):
+                if hint:
+                    agent_message += f"\n{hint}"
+                    trace.log("verify_hint", {"hint": hint})
+            progress = self.progress_manager.read(session_dir)
+            harness_ctx.progress = progress
 
     def _run_post_turn_verification(
         self,
-        session_id: str,
         session_dir: Path,
         message: str,
         agent_output: str,
         trace: TraceLogger,
-    ) -> None:
+    ) -> tuple[bool, Any]:
+        from agent_platform.harness.evaluator import EvaluationResult
+
         task = self.progress_manager.read_task(session_dir)
         if not task.get("verify"):
             inferred = VerifierRegistry().infer_verify_specs_from_message(message)
@@ -138,7 +172,7 @@ class HarnessRuntime:
                 self.progress_manager.write_task(session_dir, task)
 
         if not task.get("verify"):
-            return
+            return True, EvaluationResult(complete=True, message="no verification required", verify_details=[])
 
         result = self.evaluator.evaluate(task, agent_claimed_done=True)
         trace.log_verify(result.complete, result.verify_details)
@@ -147,6 +181,8 @@ class HarnessRuntime:
             for hint in run_hooks("on_verify_fail", {}, result.message):
                 if hint:
                     trace.log("verify_hint", {"hint": hint})
+
+        return result.complete, result
 
     def _legacy_stream(self, message: str) -> Iterator[str]:
         from agent_platform.tools.registry import get_tools_for_agent

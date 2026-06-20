@@ -43,8 +43,11 @@ def run_hooks(event: str, *args: Any, **kwargs: Any) -> list[Any]:
 
 @hook("on_verify_fail")
 def _default_verify_fail_hint(ctx: dict[str, Any], failure_message: str) -> str | None:
-    if "does not contain" in failure_message:
-        return "HINT: re-read the file and apply the missing change with patch_file or append_lines."
+    if "does not contain" in failure_message or "pattern not found" in failure_message:
+        return (
+            "HINT: use prepend_lines for START-of-file changes, "
+            "append_lines for end-of-file, or patch_file for in-place replacements."
+        )
     return None
 
 
